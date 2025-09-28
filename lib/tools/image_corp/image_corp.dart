@@ -249,24 +249,26 @@ class _ImageCorpState extends State<ImageCorp> {
   // 获取公共图片目录（适配Android 10+分区存储）
   Future<String> _getPublicImagePath({required String format}) async {
     final String timestamp = DateTime.now().millisecondsSinceEpoch.toString();
-    final String fileName = 'circular_image_$timestamp.$format';
+    final String fileName = 'image_$timestamp.$format';
 
     if (Platform.isAndroid) {
       final androidInfo = await DeviceInfoPlugin().androidInfo;
       if (androidInfo.version.sdkInt >= 29) {
         // Android 10+（分区存储）
         // 获取公共Pictures目录
-        final Directory? publicDir = await getExternalStorageDirectory();
+        final Directory publicDir = Directory('/storage/emulated/0/Pictures');
         // 公共目录路径：/storage/emulated/0/Pictures/你的应用名
-        final String appDir = '${publicDir?.parent.path}/Pictures/你的应用名';
+        final String appDir = '${publicDir.path}/Tools';
         final Directory dir = Directory(appDir);
         if (!await dir.exists()) await dir.create(recursive: true);
         return '${dir.path}/$fileName';
       } else {
         // Android 9及以下
         // 直接使用公共Pictures目录
-        final Directory? publicDir = await getExternalStorageDirectory();
-        final String appDir = '${publicDir?.parent.path}/Pictures/你的应用名';
+        // 获取公共Pictures目录
+        final Directory publicDir = Directory('/storage/emulated/0/Pictures');
+        // 公共目录路径：/storage/emulated/0/Pictures/你的应用名
+        final String appDir = '${publicDir.path}/Tools';
         final Directory dir = Directory(appDir);
         if (!await dir.exists()) await dir.create(recursive: true);
         return '${dir.path}/$fileName';
