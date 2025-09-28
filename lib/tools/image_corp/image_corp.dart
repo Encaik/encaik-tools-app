@@ -37,6 +37,7 @@ class _ImageCorpState extends State<ImageCorp> {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.image,
         allowMultiple: false,
+        allowCompression: false,
       );
 
       if (result != null && result.files.isNotEmpty) {
@@ -106,7 +107,11 @@ class _ImageCorpState extends State<ImageCorp> {
       );
 
       // 创建圆形遮罩
-      final img.Image circleImage = img.Image(width: size, height: size);
+      final img.Image circleImage = img.Image(
+        width: size,
+        height: size,
+        numChannels: 4, // 明确指定支持RGBA（包含透明度通道）
+      );
 
       // 计算圆心和半径
       final int centerX = size ~/ 2;
@@ -123,7 +128,16 @@ class _ImageCorpState extends State<ImageCorp> {
           if (distanceSquared <= radius * radius) {
             // 在圆形内的像素，保持原色
             final img.Pixel pixel = squareImage.getPixel(x, y);
-            circleImage.setPixel(x, y, pixel);
+            circleImage.setPixel(
+              x,
+              y,
+              img.ColorRgba8(
+                pixel.r.toInt(),
+                pixel.g.toInt(),
+                pixel.b.toInt(),
+                pixel.a.toInt(), // 保留原图透明度
+              ),
+            );
           } else {
             // 在圆形外的像素，设为透明
             circleImage.setPixel(x, y, img.ColorRgba8(0, 0, 0, 0));
@@ -135,7 +149,7 @@ class _ImageCorpState extends State<ImageCorp> {
       final String fileName =
           'cropped_circle_${DateTime.now().millisecondsSinceEpoch}.png';
       final String filePath = await _saveImageBytes(
-        img.encodePng(circleImage),
+        img.encodePng(circleImage, filter: img.PngFilter.none),
         fileName,
       );
 
@@ -162,6 +176,7 @@ class _ImageCorpState extends State<ImageCorp> {
     }
   }
 
+  /// 保存图片
   Future<void> _saveCroppedImage() async {
     if (_croppedImagePath == null) {
       Msg.showSnackBar(context, '请先裁切图片');
