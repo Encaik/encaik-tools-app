@@ -1,14 +1,14 @@
 import 'dart:developer';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
-import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
-
-import 'dart:html' as html;
+import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 // 导入子组件
 import '../../widgets/custom_app_bar.dart';
@@ -41,40 +41,18 @@ class _ImageCorpState extends State<ImageCorp> {
   /// 选择图片
   Future<void> _pickImage() async {
     try {
-      if (kIsWeb) {
-        // Web平台：使用HTML文件输入
-        final html.InputElement input = html.InputElement(type: 'file')
-          ..accept = 'image/*';
-        input.click();
+      // 使用file_picker选择图片
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        allowMultiple: false,
+      );
 
-        input.onChange.listen((event) {
-          final files = input.files;
-          if (files != null && files.isNotEmpty) {
-            final file = files[0];
-            final reader = html.FileReader();
-            reader.onLoad.listen((event) {
-              final result = reader.result as String;
-              setState(() {
-                _imagePath = result;
-              });
-            });
-            reader.readAsDataUrl(file);
-          }
-        });
-      } else {
-        // 桌面/移动平台：使用file_picker
-        final result = await FilePicker.platform.pickFiles(
-          type: FileType.image,
-          allowMultiple: false,
-        );
-
-        if (result != null && result.files.isNotEmpty) {
-          final file = result.files.first;
-          if (file.path != null) {
-            setState(() {
-              _imagePath = file.path;
-            });
-          }
+      if (result != null && result.files.isNotEmpty) {
+        final file = result.files.first;
+        if (file.path != null) {
+          setState(() {
+            _imagePath = file.path;
+          });
         }
       }
     } catch (e) {
@@ -83,37 +61,19 @@ class _ImageCorpState extends State<ImageCorp> {
     }
   }
 
-  /// 跨平台读取图片数据
+  /// 读取图片数据
   Future<Uint8List> _readImageBytes(String imagePath) async {
-    if (kIsWeb) {
-      // Web平台：从blob URL读取
-      final request = await html.HttpRequest.request(
-        imagePath,
-        method: 'GET',
-        responseType: 'arraybuffer',
-      );
-      return Uint8List.view(request.response);
-    } else {
-      // 桌面/移动平台：从文件读取
-      final File imageFile = File(imagePath);
-      return await imageFile.readAsBytes();
-    }
+    final imageFile = File(imagePath);
+    return await imageFile.readAsBytes();
   }
 
-  /// 跨平台保存图片数据
+  /// 保存图片数据
   Future<String> _saveImageBytes(Uint8List bytes, String fileName) async {
-    if (kIsWeb) {
-      // Web平台：创建blob URL
-      final blob = html.Blob([bytes], 'image/png');
-      return html.Url.createObjectUrl(blob);
-    } else {
-      // 桌面/移动平台：保存到临时目录
-      final Directory tempDir = Directory.systemTemp;
-      final String filePath = '${tempDir.path}/$fileName';
-      final File file = File(filePath);
-      await file.writeAsBytes(bytes);
-      return filePath;
-    }
+    final Directory tempDir = Directory.systemTemp;
+    final String filePath = '${tempDir.path}/$fileName';
+    final File file = File(filePath);
+    await file.writeAsBytes(bytes);
+    return filePath;
   }
 
   /// 将图片裁切为圆形
@@ -131,7 +91,7 @@ class _ImageCorpState extends State<ImageCorp> {
         builder: (context) => const Center(child: CircularProgressIndicator()),
       );
 
-      // 跨平台读取图片数据
+      // 读取图片数据
       final Uint8List imageBytes = await _readImageBytes(_imagePath!);
 
       // 解码图片
@@ -177,7 +137,7 @@ class _ImageCorpState extends State<ImageCorp> {
         }
       }
 
-      // 跨平台保存裁切后的图片
+      // 保存裁切后的图片
       final String fileName =
           'cropped_circle_${DateTime.now().millisecondsSinceEpoch}.png';
       final String filePath = await _saveImageBytes(
@@ -213,6 +173,12 @@ class _ImageCorpState extends State<ImageCorp> {
     }
 
     try {
+      // 检查并请求存储权限
+      if (!await _checkAndRequestPermissions()) {
+        _showSnackBar('需要存储权限才能保存图片');
+        return;
+      }
+
       // 显示保存格式选择对话框
       final String? selectedFormat = await _showSaveFormatDialog();
       if (selectedFormat == null) return;
@@ -224,7 +190,7 @@ class _ImageCorpState extends State<ImageCorp> {
         builder: (context) => const Center(child: CircularProgressIndicator()),
       );
 
-      // 跨平台读取裁切后的图片
+      // 读取裁切后的图片
       final Uint8List imageBytes = await _readImageBytes(_croppedImagePath!);
 
       // 解码图片
@@ -257,54 +223,84 @@ class _ImageCorpState extends State<ImageCorp> {
         encodedBytes = img.encodeJpg(jpgImage, quality: 95);
       }
 
-      // 跨平台保存图片
-      if (kIsWeb) {
-        // Web平台：触发下载
-        final String timestamp = DateTime.now().millisecondsSinceEpoch
-            .toString();
-        final String extension = selectedFormat.toLowerCase();
-        final String fileName = 'circular_image_$timestamp.$extension';
-
-        final blob = html.Blob([encodedBytes], 'image/$extension');
-        final url = html.Url.createObjectUrl(blob);
-        final anchor = html.AnchorElement(href: url)
-          ..setAttribute('download', fileName)
-          ..click();
-        // 触发下载后立即移除元素
-        anchor.remove();
-        html.Url.revokeObjectUrl(url);
-
-        _showSnackBar('图片已开始下载: $fileName');
-      } else {
-        // 桌面/移动平台：保存到桌面
-        final Directory desktopDir = Directory(
-          '${Platform.environment['USERPROFILE']}\\Desktop',
-        );
-        final String timestamp = DateTime.now().millisecondsSinceEpoch
-            .toString();
-        final String extension = selectedFormat.toLowerCase();
-        final String fileName = 'circular_image_$timestamp.$extension';
-        final String savePath = '${desktopDir.path}\\$fileName';
-
-        // 保存文件
-        final File saveFile = File(savePath);
-        await saveFile.writeAsBytes(encodedBytes);
-
-        _showSnackBar('图片已保存到桌面: $fileName');
+      // 获取合适的保存目录
+      final Directory saveDir = await _getSaveDirectory();
+      // 确保目录存在
+      if (!await saveDir.exists()) {
+        await saveDir.create(recursive: true);
       }
+
+      // 生成文件名
+      final String timestamp = DateTime.now().millisecondsSinceEpoch.toString();
+      final String extension = selectedFormat.toLowerCase();
+      final String fileName = 'circular_image_$timestamp.$extension';
+      final String savePath = '${saveDir.path}/$fileName';
+
+      // 保存文件
+      final File saveFile = File(savePath);
+      await saveFile.writeAsBytes(encodedBytes);
 
       // 关闭加载对话框
       if (mounted) {
         Navigator.of(context).pop();
       }
+
+      _showSnackBar('图片已保存: $fileName\n路径: ${saveDir.path}');
     } catch (e) {
       // 关闭加载对话框
       if (mounted) {
         Navigator.of(context).pop();
       }
       log('保存图片失败: $e');
-      _showSnackBar('保存图片失败: $e');
+      _showSnackBar('保存图片失败: ${e.toString()}');
     }
+  }
+
+  // 检查并请求存储权限
+  Future<bool> _checkAndRequestPermissions() async {
+    if (Platform.isAndroid) {
+      var status = await Permission.storage.status;
+      if (!status.isGranted) {
+        status = await Permission.storage.request();
+        return status.isGranted;
+      }
+      return true;
+    } else if (Platform.isIOS) {
+      var status = await Permission.photos.status;
+      if (!status.isGranted) {
+        status = await Permission.photos.request();
+        return status.isGranted;
+      }
+      return true;
+    }
+    // 对于桌面平台，通常不需要特殊权限
+    return true;
+  }
+
+  // 获取合适的保存目录
+  Future<Directory> _getSaveDirectory() async {
+    if (Platform.isAndroid) {
+      // 对于Android，使用公共图片目录
+      final Directory? externalDir = await getExternalStorageDirectory();
+      if (externalDir != null) {
+        return Directory('${externalDir.path}/Pictures');
+      }
+    } else if (Platform.isIOS) {
+      // 对于iOS，使用文档目录
+      return await getApplicationDocumentsDirectory();
+    } else if (Platform.isWindows) {
+      // 对于Windows，尝试使用图片文件夹
+      final String picturesPath =
+          Platform.environment['USERPROFILE']?.replaceAll('\\', '/') ?? '';
+      return Directory('$picturesPath/Pictures');
+    } else if (Platform.isMacOS) {
+      // 对于macOS，使用图片文件夹
+      final String? homePath = Platform.environment['HOME'];
+      return Directory('$homePath/Pictures');
+    }
+
+    // 默认使用应用文档目录
+    return await getApplicationDocumentsDirectory();
   }
 
   /// 显示保存格式选择对话框
