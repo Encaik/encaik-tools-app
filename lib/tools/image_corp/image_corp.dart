@@ -4,8 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart';
-import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -13,6 +11,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:media_scanner/media_scanner.dart';
 
 // 导入子组件
+import '../../utils/msg.dart';
 import '../../widgets/custom_app_bar.dart';
 import 'widgets/image_display_card.dart';
 import 'widgets/crop_action_buttons.dart';
@@ -30,15 +29,6 @@ class _ImageCorpState extends State<ImageCorp> {
   final String _saveFormat = 'PNG'; // 默认保存格式
   String? _imagePath;
   String? _croppedImagePath;
-
-  /// 显示提示消息
-  void _showSnackBar(String message) {
-    if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
-    }
-  }
 
   /// 选择图片
   Future<void> _pickImage() async {
@@ -59,7 +49,9 @@ class _ImageCorpState extends State<ImageCorp> {
       }
     } catch (e) {
       log('选择图片失败: $e');
-      _showSnackBar('选择图片失败: $e');
+      if (mounted) {
+        Msg.showSnackBar(context, '选择图片失败: $e');
+      }
     }
   }
 
@@ -81,7 +73,7 @@ class _ImageCorpState extends State<ImageCorp> {
   /// 将图片裁切为圆形
   Future<void> _cropImageToCircle() async {
     if (_imagePath == null) {
-      _showSnackBar('请先选择一张图片');
+      Msg.showSnackBar(context, '请先选择一张图片');
       return;
     }
 
@@ -155,28 +147,33 @@ class _ImageCorpState extends State<ImageCorp> {
       setState(() {
         _croppedImagePath = filePath;
       });
-
-      _showSnackBar('图片裁切完成！');
+      if (mounted) {
+        Msg.showSnackBar(context, '图片裁切完成！');
+      }
     } catch (e) {
       // 关闭加载对话框
       if (mounted) {
         Navigator.of(context).pop();
       }
       log('裁切图片失败: $e');
-      _showSnackBar('裁切图片失败: $e');
+      if (mounted) {
+        Msg.showSnackBar(context, '裁切图片失败: $e');
+      }
     }
   }
 
   Future<void> _saveCroppedImage() async {
     if (_croppedImagePath == null) {
-      _showSnackBar('请先裁切图片');
+      Msg.showSnackBar(context, '请先裁切图片');
       return;
     }
 
     try {
       // 检查权限
       if (!await _checkAndRequestPermissions()) {
-        _showSnackBar('需要存储权限才能保存图片');
+        if (mounted) {
+          Msg.showSnackBar(context, '需要存储权限才能保存图片');
+        }
         return;
       }
 
@@ -185,11 +182,14 @@ class _ImageCorpState extends State<ImageCorp> {
       if (selectedFormat == null) return;
 
       // 显示加载框
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => const Center(child: CircularProgressIndicator()),
-      );
+      if (mounted) {
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) =>
+              const Center(child: CircularProgressIndicator()),
+        );
+      }
 
       // 处理图片（解码、格式转换）
       final Uint8List imageBytes = await _readImageBytes(_croppedImagePath!);
@@ -234,11 +234,15 @@ class _ImageCorpState extends State<ImageCorp> {
 
       // 关闭加载框并提示
       if (mounted) Navigator.of(context).pop();
-      _showSnackBar('图片已保存到相册\n路径: $savePath');
+      if (mounted) {
+        Msg.showSnackBar(context, '图片已保存到相册\n路径: $savePath');
+      }
     } catch (e) {
       if (mounted) Navigator.of(context).pop();
       log('保存失败: $e');
-      _showSnackBar('保存失败: ${e.toString()}');
+      if (mounted) {
+        Msg.showSnackBar(context, '保存失败: ${e.toString()}');
+      }
     }
   }
 
