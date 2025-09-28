@@ -1,0 +1,126 @@
+import 'package:flutter/material.dart';
+import 'image_corp/image_corp.dart';
+
+/// 工具数据模型
+class ToolItem {
+  final String id;
+  final String name;
+  final String description;
+  final IconData icon;
+  final Color color;
+  final Widget Function() pageBuilder;
+
+  const ToolItem({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.icon,
+    required this.color,
+    required this.pageBuilder,
+  });
+}
+
+/// 工具配置列表
+class ToolConfig {
+  static final List<ToolItem> tools = [
+    ToolItem(
+      id: 'image_corp',
+      name: '图片裁切',
+      description: '将图片裁切为圆形',
+      icon: Icons.crop,
+      color: Colors.blue,
+      pageBuilder: () => const ImageCorp(),
+    ),
+    // 可以在这里添加更多工具
+  ];
+}
+
+/// 主工具页面
+class Tools extends StatelessWidget {
+  const Tools({super.key, required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        title: Text(title),
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: GridView.builder(
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 16.0,
+            mainAxisSpacing: 16.0,
+            childAspectRatio: 1.2,
+          ),
+          itemCount: ToolConfig.tools.length,
+          itemBuilder: (context, index) {
+            final tool = ToolConfig.tools[index];
+            return _buildToolCard(context, tool);
+          },
+        ),
+      ),
+    );
+  }
+
+  /// 构建工具卡片
+  Widget _buildToolCard(BuildContext context, ToolItem tool) {
+    return Card(
+      elevation: 4,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: InkWell(
+        onTap: () => _navigateToTool(context, tool),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                tool.color.withOpacity(0.1),
+                tool.color.withOpacity(0.05),
+              ],
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(tool.icon, size: 48, color: tool.color),
+              const SizedBox(height: 12),
+              Text(
+                tool.name,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                tool.description,
+                style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 导航到工具页面
+  void _navigateToTool(BuildContext context, ToolItem tool) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => tool.pageBuilder()),
+    );
+  }
+}

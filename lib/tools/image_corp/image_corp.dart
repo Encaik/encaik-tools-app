@@ -6,21 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 
 import 'dart:html' as html;
 
 class ImageCorp extends StatefulWidget {
-  const ImageCorp({
-    super.key,
-    this.imagePath,
-    this.croppedImagePath,
-    required this.onCroppedImagePath,
-    required this.onImagePath,
-  });
-  final String? imagePath;
-  final String? croppedImagePath;
-  final Function(String?) onCroppedImagePath;
-  final Function(String?) onImagePath;
+  const ImageCorp({super.key});
 
   @override
   State<ImageCorp> createState() => _ImageCorpState();
@@ -28,6 +19,8 @@ class ImageCorp extends StatefulWidget {
 
 class _ImageCorpState extends State<ImageCorp> {
   String _saveFormat = 'PNG'; // 默认保存格式
+  String? _imagePath;
+  String? _croppedImagePath;
 
   /// 显示提示消息
   void _showSnackBar(String message) {
@@ -35,6 +28,51 @@ class _ImageCorpState extends State<ImageCorp> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  /// 选择图片
+  Future<void> _pickImage() async {
+    try {
+      if (kIsWeb) {
+        // Web平台：使用HTML文件输入
+        final html.InputElement input = html.InputElement(type: 'file')
+          ..accept = 'image/*';
+        input.click();
+
+        input.onChange.listen((event) {
+          final files = input.files;
+          if (files != null && files.isNotEmpty) {
+            final file = files[0];
+            final reader = html.FileReader();
+            reader.onLoad.listen((event) {
+              final result = reader.result as String;
+              setState(() {
+                _imagePath = result;
+              });
+            });
+            reader.readAsDataUrl(file);
+          }
+        });
+      } else {
+        // 桌面/移动平台：使用file_picker
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.image,
+          allowMultiple: false,
+        );
+
+        if (result != null && result.files.isNotEmpty) {
+          final file = result.files.first;
+          if (file.path != null) {
+            setState(() {
+              _imagePath = file.path;
+            });
+          }
+        }
+      }
+    } catch (e) {
+      log('选择图片失败: $e');
+      _showSnackBar('选择图片失败: $e');
     }
   }
 
@@ -73,7 +111,7 @@ class _ImageCorpState extends State<ImageCorp> {
 
   /// 将图片裁切为圆形
   Future<void> _cropImageToCircle() async {
-    if (widget.imagePath == null) {
+    if (_imagePath == null) {
       _showSnackBar('请先选择一张图片');
       return;
     }
@@ -87,7 +125,7 @@ class _ImageCorpState extends State<ImageCorp> {
       );
 
       // 跨平台读取图片数据
-      final Uint8List imageBytes = await _readImageBytes(widget.imagePath!);
+      final Uint8List imageBytes = await _readImageBytes(_imagePath!);
 
       // 解码图片
       final img.Image? originalImage = img.decodeImage(imageBytes);
@@ -146,7 +184,7 @@ class _ImageCorpState extends State<ImageCorp> {
       }
 
       setState(() {
-        widget.onCroppedImagePath(filePath);
+        _croppedImagePath = filePath;
       });
 
       _showSnackBar('图片裁切完成！');
@@ -162,7 +200,7 @@ class _ImageCorpState extends State<ImageCorp> {
 
   /// 保存裁切后的图片
   Future<void> _saveCroppedImage() async {
-    if (widget.croppedImagePath == null) {
+    if (_croppedImagePath == null) {
       _showSnackBar('请先裁切图片');
       return;
     }
@@ -180,9 +218,7 @@ class _ImageCorpState extends State<ImageCorp> {
       );
 
       // 跨平台读取裁切后的图片
-      final Uint8List imageBytes = await _readImageBytes(
-        widget.croppedImagePath!,
-      );
+      final Uint8List imageBytes = await _readImageBytes(_croppedImagePath!);
 
       // 解码图片
       final img.Image? image = img.decodeImage(imageBytes);
@@ -324,7 +360,7 @@ class _ImageCorpState extends State<ImageCorp> {
             const SizedBox(height: 30),
 
             // 原始图片显示区域
-            if (widget.imagePath != null) ...[
+            if (_imagePath != null) ...[
               const Text(
                 '原始图片',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
@@ -339,13 +375,13 @@ class _ImageCorpState extends State<ImageCorp> {
                   borderRadius: BorderRadius.circular(8),
                   child: kIsWeb
                       ? Image.network(
-                          widget.imagePath!,
+                          _imagePath!,
                           width: 200,
                           height: 200,
                           fit: BoxFit.cover,
                         )
                       : Image.file(
-                          File(widget.imagePath!),
+                          File(_imagePath!),
                           width: 200,
                           height: 200,
                           fit: BoxFit.cover,
@@ -370,8 +406,8 @@ class _ImageCorpState extends State<ImageCorp> {
                   ElevatedButton.icon(
                     onPressed: () {
                       setState(() {
-                        widget.onImagePath(null);
-                        widget.onCroppedImagePath(null);
+                        _imagePath = null;
+                        _croppedImagePath = null;
                       });
                     },
                     icon: const Icon(Icons.delete),
@@ -388,7 +424,7 @@ class _ImageCorpState extends State<ImageCorp> {
             const SizedBox(height: 30),
 
             // 裁切后的图片显示区域
-            if (widget.croppedImagePath != null) ...[
+            if (_croppedImagePath != null) ...[
               const Text(
                 '裁切后的圆形图片',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
@@ -402,13 +438,13 @@ class _ImageCorpState extends State<ImageCorp> {
                 child: ClipOval(
                   child: kIsWeb
                       ? Image.network(
-                          widget.croppedImagePath!,
+                          _croppedImagePath!,
                           width: 200,
                           height: 200,
                           fit: BoxFit.cover,
                         )
                       : Image.file(
-                          File(widget.croppedImagePath!),
+                          File(_croppedImagePath!),
                           width: 200,
                           height: 200,
                           fit: BoxFit.cover,
@@ -438,14 +474,28 @@ class _ImageCorpState extends State<ImageCorp> {
               ),
             ],
 
-            // 如果没有选择图片，显示提示
-            if (widget.imagePath == null) ...[
+            // 如果没有选择图片，显示选择按钮
+            if (_imagePath == null) ...[
               const SizedBox(height: 50),
               Icon(Icons.image_outlined, size: 80, color: Colors.grey.shade400),
               const SizedBox(height: 20),
               Text(
                 '请选择一张图片开始裁切',
                 style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
+              ),
+              const SizedBox(height: 30),
+              ElevatedButton.icon(
+                onPressed: _pickImage,
+                icon: const Icon(Icons.add_photo_alternate),
+                label: const Text('选择图片'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blue,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
+                  ),
+                ),
               ),
             ],
           ],
