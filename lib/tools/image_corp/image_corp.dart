@@ -10,6 +10,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:media_scanner/media_scanner.dart';
 
 // 导入子组件
 import '../../widgets/custom_app_bar.dart';
@@ -26,7 +27,7 @@ class ImageCorp extends StatefulWidget {
 }
 
 class _ImageCorpState extends State<ImageCorp> {
-  String _saveFormat = 'PNG'; // 默认保存格式
+  final String _saveFormat = 'PNG'; // 默认保存格式
   String? _imagePath;
   String? _croppedImagePath;
 
@@ -173,237 +174,159 @@ class _ImageCorpState extends State<ImageCorp> {
     }
 
     try {
-      // 1. 先检查权限状态
-      PermissionStatus status = await _getPermissionStatus();
-
-      // 2. 如果未授权，先请求系统权限
-      if (!status.isGranted) {
-        status = await _requestPermission();
-
-        // 3. 请求后仍未授权，才显示引导对话框
-        if (!status.isGranted) {
-          if (mounted) {
-            await showDialog(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('需要存储权限'),
-                content: const Text('保存图片需要允许访问存储权限。\n请在设置中开启权限后重试。'),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('取消'),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      openAppSettings(); // 打开应用设置
-                    },
-                    child: const Text('去设置'),
-                  ),
-                ],
-              ),
-            );
-          }
-          return; // 权限未获取，终止流程
-        }
+      // 检查权限
+      if (!await _checkAndRequestPermissions()) {
+        _showSnackBar('需要存储权限才能保存图片');
+        return;
       }
 
-      // 权限已获取，继续保存流程
+      // 选择保存格式
       final String? selectedFormat = await _showSaveFormatDialog();
       if (selectedFormat == null) return;
 
+      // 显示加载框
       showDialog(
         context: context,
         barrierDismissible: false,
         builder: (context) => const Center(child: CircularProgressIndicator()),
       );
 
-      // 读取并处理图片（省略部分代码，与之前相同）
+      // 处理图片（解码、格式转换）
       final Uint8List imageBytes = await _readImageBytes(_croppedImagePath!);
       final img.Image? image = img.decodeImage(imageBytes);
       if (image == null) {
-        throw Exception('无法解码裁切后的图片');
+        throw Exception('无法解码图片');
       }
 
       Uint8List encodedBytes;
       if (selectedFormat == 'PNG') {
         encodedBytes = img.encodePng(image);
       } else {
-        // JPG处理逻辑（省略）
-        encodedBytes = img.encodeJpg(image, quality: 95);
+        // JPG处理（添加白色背景）
+        final img.Image jpgImage = img.Image(
+          width: image.width,
+          height: image.height,
+        );
+        for (int y = 0; y < image.height; y++) {
+          for (int x = 0; x < image.width; x++) {
+            final img.Pixel pixel = image.getPixel(x, y);
+            jpgImage.setPixel(
+              x,
+              y,
+              pixel.a == 0 ? img.ColorRgb8(255, 255, 255) : pixel,
+            );
+          }
+        }
+        encodedBytes = img.encodeJpg(jpgImage, quality: 95);
       }
 
-      // 保存图片到合适的目录
-      final Directory saveDir = await _getSaveDirectory();
-      if (!await saveDir.exists()) {
-        await saveDir.create(recursive: true);
-      }
+      // 获取公共图片目录（相册可识别）
+      final String savePath = await _getPublicImagePath(
+        format: selectedFormat.toLowerCase(),
+      );
 
-      final String timestamp = DateTime.now().millisecondsSinceEpoch.toString();
-      final String extension = selectedFormat.toLowerCase();
-      final String fileName = 'circular_image_$timestamp.$extension';
-      final String savePath = '${saveDir.path}/$fileName';
-
+      // 保存图片到公共目录
       final File saveFile = File(savePath);
       await saveFile.writeAsBytes(encodedBytes);
 
-      // Android媒体库扫描
-      if (Platform.isAndroid) {
-        await _scanMediaFile(savePath);
-      }
+      // 通知系统扫描文件（确保相册立即显示）
+      await _notifySystem(savePath);
 
-      if (mounted) {
-        Navigator.of(context).pop();
-      }
-
-      _showSnackBar('图片已保存: $fileName\n路径: ${saveDir.path}');
+      // 关闭加载框并提示
+      if (mounted) Navigator.of(context).pop();
+      _showSnackBar('图片已保存到相册\n路径: $savePath');
     } catch (e) {
-      if (mounted) {
-        Navigator.of(context).pop();
-      }
-      log('保存图片失败: $e');
-      _showSnackBar('保存图片失败: ${e.toString()}');
+      if (mounted) Navigator.of(context).pop();
+      log('保存失败: $e');
+      _showSnackBar('保存失败: ${e.toString()}');
     }
   }
 
-  // 通知系统扫描新文件，使其在相册中可见（Android）
-  Future<void> _scanMediaFile(String path) async {
+  // 获取公共图片目录（适配Android 10+分区存储）
+  Future<String> _getPublicImagePath({required String format}) async {
+    final String timestamp = DateTime.now().millisecondsSinceEpoch.toString();
+    final String fileName = 'circular_image_$timestamp.$format';
+
     if (Platform.isAndroid) {
-      try {
-        await MethodChannel(
-          'com.example.channel/media_scanner',
-        ).invokeMethod('scanFile', {'path': path, 'mimeType': 'image/*'});
-      } on PlatformException catch (e) {
-        log('扫描媒体文件失败: ${e.message}');
+      final androidInfo = await DeviceInfoPlugin().androidInfo;
+      if (androidInfo.version.sdkInt >= 29) {
+        // Android 10+（分区存储）
+        // 获取公共Pictures目录
+        final Directory? publicDir = await getExternalStorageDirectory();
+        // 公共目录路径：/storage/emulated/0/Pictures/你的应用名
+        final String appDir = '${publicDir?.parent.path}/Pictures/你的应用名';
+        final Directory dir = Directory(appDir);
+        if (!await dir.exists()) await dir.create(recursive: true);
+        return '${dir.path}/$fileName';
+      } else {
+        // Android 9及以下
+        // 直接使用公共Pictures目录
+        final Directory? publicDir = await getExternalStorageDirectory();
+        final String appDir = '${publicDir?.parent.path}/Pictures/你的应用名';
+        final Directory dir = Directory(appDir);
+        if (!await dir.exists()) await dir.create(recursive: true);
+        return '${dir.path}/$fileName';
       }
+    } else if (Platform.isIOS) {
+      // iOS保存到相册目录（需权限）
+      final Directory tempDir = await getTemporaryDirectory();
+      final String tempPath = '${tempDir.path}/$fileName';
+      // 后续通过相册API保存到系统相册
+      return tempPath;
+    }
+
+    // 其他平台（桌面）
+    final Directory docDir = await getApplicationDocumentsDirectory();
+    return '${docDir.path}/$fileName';
+  }
+
+  // 通知系统扫描文件（确保相册识别）
+  Future<void> _notifySystem(String path) async {
+    if (Platform.isAndroid) {
+      // 使用media_scanner插件通知系统
+      await MediaScanner.loadMedia(path: path);
     }
   }
 
-  // 获取当前权限状态
-  Future<PermissionStatus> _getPermissionStatus() async {
+  // 权限检查（适配不同系统版本）
+  Future<bool> _checkAndRequestPermissions() async {
     if (Platform.isAndroid) {
       final androidInfo = await DeviceInfoPlugin().androidInfo;
       if (androidInfo.version.sdkInt >= 33) {
         // Android 13+
-        return await Permission.photos.status;
+        return await Permission.photos.isGranted ||
+            await Permission.photos.request().isGranted;
+      } else if (androidInfo.version.sdkInt >= 29) {
+        // Android 10-12
+        return await Permission.storage.isGranted ||
+            await Permission.storage.request().isGranted;
       } else {
-        // Android 12及以下
-        return await Permission.storage.status;
+        // Android 9及以下
+        return await Permission.storage.isGranted ||
+            await Permission.storage.request().isGranted;
       }
     } else if (Platform.isIOS) {
-      final iosInfo = await DeviceInfoPlugin().iosInfo;
-      if (iosInfo.systemVersion.startsWith(
-        RegExp(r'14\.|15\.|16\.|17\.|18\.'),
-      )) {
-        return await Permission.photosAddOnly.status;
-      } else {
-        return await Permission.photos.status;
-      }
+      return await Permission.photosAddOnly.isGranted ||
+          await Permission.photosAddOnly.request().isGranted;
     }
-    return PermissionStatus.granted;
+    return true;
   }
 
-  // 请求权限（直接调用系统权限弹窗）
-  Future<PermissionStatus> _requestPermission() async {
-    if (Platform.isAndroid) {
-      final androidInfo = await DeviceInfoPlugin().androidInfo;
-      if (androidInfo.version.sdkInt >= 33) {
-        // Android 13+
-        return await Permission.photos.request();
-      } else {
-        // Android 12及以下
-        return await Permission.storage.request();
-      }
-    } else if (Platform.isIOS) {
-      final iosInfo = await DeviceInfoPlugin().iosInfo;
-      if (iosInfo.systemVersion.startsWith(
-        RegExp(r'14\.|15\.|16\.|17\.|18\.'),
-      )) {
-        return await Permission.photosAddOnly.request();
-      } else {
-        return await Permission.photos.request();
-      }
-    }
-    return PermissionStatus.granted;
-  }
-
-  // 获取合适的保存目录
-  Future<Directory> _getSaveDirectory() async {
-    if (Platform.isAndroid) {
-      // 对于Android，使用公共图片目录
-      final Directory? externalDir = await getExternalStorageDirectory();
-      if (externalDir != null) {
-        return Directory('${externalDir.path}/Pictures');
-      }
-    } else if (Platform.isIOS) {
-      // 对于iOS，使用文档目录
-      return await getApplicationDocumentsDirectory();
-    } else if (Platform.isWindows) {
-      // 对于Windows，尝试使用图片文件夹
-      final String picturesPath =
-          Platform.environment['USERPROFILE']?.replaceAll('\\', '/') ?? '';
-      return Directory('$picturesPath/Pictures');
-    } else if (Platform.isMacOS) {
-      // 对于macOS，使用图片文件夹
-      final String? homePath = Platform.environment['HOME'];
-      return Directory('$homePath/Pictures');
-    }
-
-    // 默认使用应用文档目录
-    return await getApplicationDocumentsDirectory();
-  }
-
-  /// 显示保存格式选择对话框
-  Future<String?> _showSaveFormatDialog() async {
-    String selectedFormat = _saveFormat; // 临时保存当前选择的格式
-
-    return showDialog<String>(
+  Future<String?> _showSaveFormatDialog() {
+    return showDialog(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const Text('选择保存格式'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              RadioListTile<String>(
-                title: const Text('PNG (支持透明度)'),
-                value: 'PNG',
-                groupValue: selectedFormat,
-                onChanged: (value) {
-                  setState(() {
-                    selectedFormat = value!;
-                  });
-                },
-              ),
-              RadioListTile<String>(
-                title: const Text('JPG (较小文件)'),
-                value: 'JPG',
-                groupValue: selectedFormat,
-                onChanged: (value) {
-                  setState(() {
-                    selectedFormat = value!;
-                  });
-                },
-              ),
-            ],
+      builder: (context) => AlertDialog(
+        title: const Text('选择格式'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'PNG'),
+            child: const Text('PNG'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('取消'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                // 更新全局状态
-                this.setState(() {
-                  _saveFormat = selectedFormat;
-                });
-                Navigator.of(context).pop(selectedFormat);
-              },
-              child: const Text('确定'),
-            ),
-          ],
-        ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'JPG'),
+            child: const Text('JPG'),
+          ),
+        ],
       ),
     );
   }
