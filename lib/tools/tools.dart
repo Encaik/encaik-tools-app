@@ -1,6 +1,7 @@
 import 'circular_photo_layout/circular_photo_layout.dart';
 import 'package:flutter/material.dart';
 import 'image_corp/image_corp.dart';
+import 'random_avatar/random_avatar.dart';
 
 /// 工具数据模型
 class ToolItem {
@@ -39,6 +40,14 @@ class ToolConfig {
       icon: Icons.grid_on,
       color: Colors.green,
       pageBuilder: () => const CircularPhotoLayout(),
+    ),
+    ToolItem(
+      id: 'random_avatar',
+      name: '随机头像生成',
+      description: '生成现代风格的随机头像',
+      icon: Icons.face,
+      color: Colors.purple,
+      pageBuilder: () => const RandomAvatar(),
     ),
   ];
 }
