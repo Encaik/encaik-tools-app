@@ -40,6 +40,7 @@ android {
 
     dependencies {
         implementation("androidx.exifinterface:exifinterface:1.3.6")
+        implementation("com.squareup.okhttp3:okhttp:4.11.0")
     }
 }
 

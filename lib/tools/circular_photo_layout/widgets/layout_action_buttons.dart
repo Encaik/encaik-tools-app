@@ -67,7 +67,7 @@ class LayoutActionButtons extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF4facfe).withOpacity(0.3),
+                      color: const Color(0xFF4facfe).withValues(alpha: 0.3),
                       blurRadius: 12,
                       offset: const Offset(0, 6),
                     ),
@@ -108,7 +108,7 @@ class LayoutActionButtons extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFFff6b6b).withOpacity(0.3),
+                      color: const Color(0xFFff6b6b).withValues(alpha: 0.3),
                       blurRadius: 12,
                       offset: const Offset(0, 6),
                     ),

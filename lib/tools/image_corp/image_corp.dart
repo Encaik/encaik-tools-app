@@ -384,15 +384,47 @@ class _ImageCorpState extends State<ImageCorp> {
               ),
               const SizedBox(height: 20),
               // 进入手动裁剪按钮
-              ElevatedButton(
-                onPressed: () => _cropImageManually(_imagePath!).then((file) {
-                  if (file != null) {
-                    setState(() {
-                      _croppedImagePath = file.path;
-                    });
-                  }
-                }),
-                child: const Text('重新调整图片区域'),
+              Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF56ab2f), Color(0xFFa8e6cf)],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF56ab2f).withValues(alpha: 0.3),
+                      blurRadius: 12,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: ElevatedButton.icon(
+                  onPressed: () => _cropImageManually(_imagePath!).then((file) {
+                    if (file != null) {
+                      setState(() {
+                        _croppedImagePath = file.path;
+                      });
+                    }
+                  }),
+                  icon: const Icon(Icons.refresh, size: 22),
+                  label: const Text(
+                    '重新调整图片区域',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.transparent,
+                    foregroundColor: Colors.white,
+                    shadowColor: Colors.transparent,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 32,
+                      vertical: 16,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
               ),
             ],
 

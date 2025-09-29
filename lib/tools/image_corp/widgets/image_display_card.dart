@@ -33,7 +33,7 @@ class ImageDisplayCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.08),
+            color: Colors.black.withValues(alpha: 0.08),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -80,7 +80,9 @@ class ImageDisplayCard extends StatelessWidget {
               shape: isCircular ? BoxShape.circle : BoxShape.rectangle,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(isCircular ? 0.15 : 0.1),
+                  color: Colors.black.withValues(
+                    alpha: isCircular ? 0.15 : 0.1,
+                  ),
                   blurRadius: isCircular ? 20 : 15,
                   offset: Offset(0, isCircular ? 10 : 6),
                 ),
