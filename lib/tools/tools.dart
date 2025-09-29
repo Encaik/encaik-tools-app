@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'image_corp/image_corp.dart';
 import 'random_avatar/random_avatar.dart';
 import 'status_card/status_card.dart';
+import 'color_channel_separator/color_channel_separator.dart';
 
 /// 工具数据模型
 class ToolItem {
@@ -57,6 +58,14 @@ class ToolConfig {
       icon: Icons.card_membership,
       color: Colors.orange,
       pageBuilder: () => const StatusCard(),
+    ),
+    ToolItem(
+      id: 'color_channel_separator',
+      name: '颜色通道分离',
+      description: '分离图片中的红、绿、蓝、黄色通道',
+      icon: Icons.color_lens,
+      color: Colors.red,
+      pageBuilder: () => const ColorChannelSeparator(),
     ),
   ];
 }
