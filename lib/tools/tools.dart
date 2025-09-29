@@ -2,6 +2,7 @@ import 'circular_photo_layout/circular_photo_layout.dart';
 import 'package:flutter/material.dart';
 import 'image_corp/image_corp.dart';
 import 'random_avatar/random_avatar.dart';
+import 'status_card/status_card.dart';
 
 /// 工具数据模型
 class ToolItem {
@@ -48,6 +49,14 @@ class ToolConfig {
       icon: Icons.face,
       color: Colors.purple,
       pageBuilder: () => const RandomAvatar(),
+    ),
+    ToolItem(
+      id: 'status_card',
+      name: '状态打卡卡片',
+      description: '生成可分享的个人状态打卡卡片',
+      icon: Icons.card_membership,
+      color: Colors.orange,
+      pageBuilder: () => const StatusCard(),
     ),
   ];
 }
