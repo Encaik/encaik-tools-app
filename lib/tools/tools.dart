@@ -63,7 +63,7 @@ class Tools extends StatelessWidget {
             crossAxisCount: 2,
             crossAxisSpacing: 16.0,
             mainAxisSpacing: 16.0,
-            childAspectRatio: 1.2,
+            childAspectRatio: 1.1,
           ),
           itemCount: ToolConfig.tools.length,
           itemBuilder: (context, index) {
@@ -100,7 +100,7 @@ class Tools extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(tool.icon, size: 36, color: tool.color),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Text(
                 tool.name,
                 style: const TextStyle(

@@ -98,7 +98,8 @@ class _CircularPhotoLayoutState extends State<CircularPhotoLayout> {
       final a4Image = img.Image(
         width: a4WidthPx,
         height: a4HeightPx,
-        backgroundColor: img.ColorRgb8(255, 255, 255),
+        numChannels: 4,
+        backgroundColor: img.ColorRgba8(255, 255, 255, 255),
       );
 
       // 计算照片在像素中的直径 (保持比例)
@@ -144,17 +145,45 @@ class _CircularPhotoLayoutState extends State<CircularPhotoLayout> {
 
           if (photoImage != null) {
             // 调整照片大小为圆形直径
-            final resizedPhoto = img.copyResize(
-              photoImage,
-              width: photoDiameterPx,
-              height: photoDiameterPx,
-            );
+            img.Image resizedPhoto;
+            if (photoImage.width > photoImage.height) {
+              // 宽度大于高度，按高度缩放后裁剪宽度
+              final scaled = img.copyResize(
+                photoImage,
+                height: photoDiameterPx,
+              );
+              final startX = (scaled.width - photoDiameterPx) ~/ 2;
+              resizedPhoto = img.copyCrop(
+                scaled,
+                x: startX,
+                y: 0,
+                width: photoDiameterPx,
+                height: photoDiameterPx,
+              );
+            } else {
+              // 高度大于等于宽度，按宽度缩放后裁剪高度
+              final scaled = img.copyResize(photoImage, width: photoDiameterPx);
+              final startY = (scaled.height - photoDiameterPx) ~/ 2;
+              resizedPhoto = img.copyCrop(
+                scaled,
+                x: 0,
+                y: startY,
+                width: photoDiameterPx,
+                height: photoDiameterPx,
+              );
+            }
 
             // 处理为圆形
             final circularPhoto = _makeCircular(resizedPhoto);
 
             // 将圆形照片绘制到A4画布上
-            img.compositeImage(a4Image, circularPhoto, dstX: x, dstY: y);
+            img.compositeImage(
+              a4Image,
+              circularPhoto,
+              dstX: x,
+              dstY: y,
+              blend: img.BlendMode.direct,
+            );
           }
 
           currentPhotoIndex++;
@@ -352,7 +381,7 @@ class _CircularPhotoLayoutState extends State<CircularPhotoLayout> {
     return Scaffold(
       appBar: const CustomAppBar(title: '圆形照片A4排版'),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20.0),
+        padding: const EdgeInsets.fromLTRB(20.0, 20.0, 20.0, 80.0),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
