@@ -83,15 +83,15 @@ class Tools extends StatelessWidget {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                tool.color.withOpacity(0.1),
-                tool.color.withOpacity(0.05),
+                tool.color.withValues(alpha: 0.1),
+                tool.color.withValues(alpha: 0.05),
               ],
             ),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(tool.icon, size: 48, color: tool.color),
+              Icon(tool.icon, size: 36, color: tool.color),
               const SizedBox(height: 12),
               Text(
                 tool.name,

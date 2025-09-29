@@ -96,7 +96,7 @@ class PickImageSection extends StatelessWidget {
                 foregroundColor: Colors.white,
                 shadowColor: Colors.transparent,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 40,
+                  horizontal: 100,
                   vertical: 20,
                 ),
                 shape: RoundedRectangleBorder(

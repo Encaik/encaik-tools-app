@@ -16,7 +16,7 @@ class App extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.tealAccent),
       ),
-      home: const Tools(title: '工具清单'),
+      home: const Tools(title: '随身工具箱'),
     );
   }
 }

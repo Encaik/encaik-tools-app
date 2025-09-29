@@ -9,6 +9,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return AppBar(
+      backgroundColor: Theme.of(context).colorScheme.inversePrimary,
       title: Text(
         title,
         style: TextStyle(fontWeight: FontWeight.w600, fontSize: 20),
