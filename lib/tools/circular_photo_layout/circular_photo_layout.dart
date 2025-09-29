@@ -327,8 +327,6 @@ class _CircularPhotoLayoutState extends State<CircularPhotoLayout> {
     final String fileName = 'a4_photo_layout_$timestamp.$format';
 
     if (Platform.isAndroid) {
-      final androidInfo = await DeviceInfoPlugin().androidInfo;
-      // 统一使用公共Pictures目录
       final Directory publicDir = Directory('/storage/emulated/0/Pictures');
       final String appDir = '${publicDir.path}/Tools';
       final Directory dir = Directory(appDir);
@@ -404,7 +402,7 @@ class _CircularPhotoLayoutState extends State<CircularPhotoLayout> {
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF56ab2f).withOpacity(0.3),
+                      color: const Color(0xFF56ab2f).withValues(alpha: 0.3),
                       blurRadius: 12,
                       offset: const Offset(0, 6),
                     ),

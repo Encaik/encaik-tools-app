@@ -9,12 +9,13 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:media_scanner/media_scanner.dart';
+import 'package:image_cropper/image_cropper.dart';
 
 // 导入子组件
 import '../../utils/msg.dart';
 import '../../widgets/custom_app_bar.dart';
-import 'widgets/image_display_card.dart';
 import 'widgets/crop_action_buttons.dart';
+import 'widgets/image_display_card.dart';
 import 'widgets/save_image_section.dart';
 import 'widgets/pick_image_section.dart';
 
@@ -29,30 +30,61 @@ class _ImageCorpState extends State<ImageCorp> {
   final String _saveFormat = 'PNG'; // 默认保存格式
   String? _imagePath;
   String? _croppedImagePath;
+  bool _isCircleGenerated = false; // 标记是否已生成圆形图片
 
-  /// 选择图片
+  /// 手动裁剪图片（支持移动、缩放、选择区域）
+  Future<CroppedFile?> _cropImageManually(String imagePath) async {
+    return await ImageCropper().cropImage(
+      sourcePath: imagePath,
+      // 配置裁剪参数
+      aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+      uiSettings: [
+        // Android配置
+        AndroidUiSettings(
+          toolbarTitle: '调整图片',
+          toolbarColor: Colors.deepPurple,
+          toolbarWidgetColor: Colors.white,
+          initAspectRatio: CropAspectRatioPreset.square,
+          lockAspectRatio: true, // 锁定正方形比例（确保后续能裁成圆形）
+          hideBottomControls: false,
+          activeControlsWidgetColor: Colors.deepPurple,
+        ),
+        // iOS配置
+        IOSUiSettings(
+          title: '调整图片',
+          minimumAspectRatio: 1.0,
+          aspectRatioLockEnabled: true, // 锁定比例
+        ),
+      ],
+    );
+  }
+
+  /// 选择图片后进入手动裁剪界面
   Future<void> _pickImage() async {
     try {
-      // 使用file_picker选择图片
+      // 选择图片
       final result = await FilePicker.platform.pickFiles(
         type: FileType.image,
         allowMultiple: false,
         allowCompression: false,
       );
 
-      if (result != null && result.files.isNotEmpty) {
-        final file = result.files.first;
-        if (file.path != null) {
+      if (result != null &&
+          result.files.isNotEmpty &&
+          result.files.first.path != null) {
+        final String imagePath = result.files.first.path!;
+        // 调用手动裁剪工具
+        final croppedFile = await _cropImageManually(imagePath);
+        if (croppedFile != null) {
           setState(() {
-            _imagePath = file.path;
+            _imagePath = imagePath; // 保留原图路径
+            _croppedImagePath = croppedFile.path; // 手动裁剪后的路径
           });
         }
       }
     } catch (e) {
-      log('选择图片失败: $e');
-      if (mounted) {
-        Msg.showSnackBar(context, '选择图片失败: $e');
-      }
+      log('选择/裁剪图片失败: $e');
+      if (mounted) Msg.showSnackBar(context, '操作失败: $e');
     }
   }
 
@@ -71,108 +103,65 @@ class _ImageCorpState extends State<ImageCorp> {
     return filePath;
   }
 
-  /// 将图片裁切为圆形
-  Future<void> _cropImageToCircle() async {
-    if (_imagePath == null) {
-      Msg.showSnackBar(context, '请先选择一张图片');
+  /// 将手动裁剪后的正方形图片转为圆形（保留透明背景）
+  Future<void> _convertToCircle() async {
+    if (_croppedImagePath == null) {
+      Msg.showSnackBar(context, '请先调整图片区域');
       return;
     }
 
     try {
-      // 显示加载对话框
       showDialog(
         context: context,
         barrierDismissible: false,
         builder: (context) => const Center(child: CircularProgressIndicator()),
       );
 
-      // 读取图片数据
-      final Uint8List imageBytes = await _readImageBytes(_imagePath!);
+      // 读取手动裁剪后的图片
+      final Uint8List imageBytes = await _readImageBytes(_croppedImagePath!);
+      final img.Image? squareImage = img.decodeImage(imageBytes);
+      if (squareImage == null) throw Exception('图片解码失败');
 
-      // 解码图片
-      final img.Image? originalImage = img.decodeImage(imageBytes);
-      if (originalImage == null) {
-        throw Exception('无法解码图片');
-      }
-
-      // 获取图片的最小边长作为圆形直径
-      final int size = originalImage.width < originalImage.height
-          ? originalImage.width
-          : originalImage.height;
-
-      // 创建正方形图片（居中裁切）
-      final img.Image squareImage = img.copyResizeCropSquare(
-        originalImage,
-        size: size,
-      );
-
-      // 创建圆形遮罩
+      // 生成圆形图片（基于用户选择的正方形区域）
+      final int size = squareImage.width; // 手动裁剪已确保是正方形
       final img.Image circleImage = img.Image(
         width: size,
         height: size,
-        numChannels: 4, // 明确指定支持RGBA（包含透明度通道）
+        numChannels: 4,
       );
 
-      // 计算圆心和半径
-      final int centerX = size ~/ 2;
-      final int centerY = size ~/ 2;
+      // 绘制圆形遮罩（和原逻辑一致）
       final int radius = size ~/ 2;
-
-      // 遍历每个像素，创建圆形遮罩
       for (int y = 0; y < size; y++) {
         for (int x = 0; x < size; x++) {
-          final int dx = x - centerX;
-          final int dy = y - centerY;
-          final int distanceSquared = dx * dx + dy * dy;
-
-          if (distanceSquared <= radius * radius) {
-            // 在圆形内的像素，保持原色
-            final img.Pixel pixel = squareImage.getPixel(x, y);
-            circleImage.setPixel(
-              x,
-              y,
-              img.ColorRgba8(
-                pixel.r.toInt(),
-                pixel.g.toInt(),
-                pixel.b.toInt(),
-                pixel.a.toInt(), // 保留原图透明度
-              ),
-            );
+          final int dx = x - radius;
+          final int dy = y - radius;
+          if (dx * dx + dy * dy <= radius * radius) {
+            circleImage.setPixel(x, y, squareImage.getPixel(x, y));
           } else {
-            // 在圆形外的像素，设为透明
             circleImage.setPixel(x, y, img.ColorRgba8(0, 0, 0, 0));
           }
         }
       }
 
-      // 保存裁切后的图片
+      // 保存最终圆形图片
       final String fileName =
-          'cropped_circle_${DateTime.now().millisecondsSinceEpoch}.png';
+          'final_circle_${DateTime.now().millisecondsSinceEpoch}.png';
       final String filePath = await _saveImageBytes(
-        img.encodePng(circleImage, filter: img.PngFilter.none),
+        img.encodePng(circleImage),
         fileName,
       );
 
-      // 关闭加载对话框
-      if (mounted) {
-        Navigator.of(context).pop();
-      }
-
+      if (mounted) Navigator.of(context).pop();
       setState(() {
         _croppedImagePath = filePath;
+        _isCircleGenerated = true;
       });
-      if (mounted) {
-        Msg.showSnackBar(context, '图片裁切完成！');
-      }
+      if (mounted) Msg.showSnackBar(context, '已生成圆形图片');
     } catch (e) {
-      // 关闭加载对话框
-      if (mounted) {
-        Navigator.of(context).pop();
-      }
-      log('裁切图片失败: $e');
-      if (mounted) {
-        Msg.showSnackBar(context, '裁切图片失败: $e');
-      }
+      if (mounted) Navigator.of(context).pop();
+      log('生成圆形失败: $e');
+      if (mounted) Msg.showSnackBar(context, '处理失败: $e');
     }
   }
 
@@ -365,47 +354,65 @@ class _ImageCorpState extends State<ImageCorp> {
     return Scaffold(
       appBar: const CustomAppBar(title: '图片裁切'),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20.0, 20.0, 20.0, 80.0),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 80), // 增加底部边距
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            // 原始图片显示区域
-            if (_imagePath != null) ...[
+            // 1. 原始图片（可选显示）
+            if (_imagePath != null && _croppedImagePath == null) ...[
               ImageDisplayCard(
                 imagePath: _imagePath,
                 title: '原始图片',
                 icon: Icons.image,
                 gradientColors: const [Color(0xFF667eea), Color(0xFF764ba2)],
                 isCircular: false,
-                imageSize: 200,
-              ),
-
-              // 操作按钮区域
-              CropActionButtons(
-                onCrop: _cropImageToCircle,
-                onRemove: _removeImage,
               ),
             ],
 
-            // 裁切后的图片显示区域
-            if (_croppedImagePath != null) ...[
+            // 2. 手动调整后的区域（正方形）
+            if (_croppedImagePath != null && !_isCircleGenerated) ...[
               ImageDisplayCard(
                 imagePath: _croppedImagePath,
-                title: '裁切完成',
+                title: '调整后的区域',
+                icon: Icons.crop,
+                gradientColors: const [Color(0xFF667eea), Color(0xFF764ba2)],
+                isCircular: false,
+              ),
+              const SizedBox(height: 20),
+              CropActionButtons(
+                onCrop: _convertToCircle,
+                onRemove: _removeImage,
+              ),
+              const SizedBox(height: 20),
+              // 进入手动裁剪按钮
+              ElevatedButton(
+                onPressed: () => _cropImageManually(_imagePath!).then((file) {
+                  if (file != null) {
+                    setState(() {
+                      _croppedImagePath = file.path;
+                    });
+                  }
+                }),
+                child: const Text('重新调整图片区域'),
+              ),
+            ],
+
+            // 3. 最终圆形图片
+            if (_croppedImagePath != null && _isCircleGenerated) ...[
+              ImageDisplayCard(
+                imagePath: _croppedImagePath,
+                title: '圆形图片',
                 icon: Icons.check_circle,
                 gradientColors: const [Color(0xFF4facfe), Color(0xFF00f2fe)],
                 isCircular: true,
-                imageSize: 200,
               ),
-
-              // 保存按钮区域
+              const SizedBox(height: 20),
               SaveImageSection(
                 onSave: _saveCroppedImage,
                 saveFormat: _saveFormat,
               ),
             ],
 
-            // 如果没有选择图片，显示选择按钮
+            // 4. 初始状态：选择图片
             if (_imagePath == null) ...[
               PickImageSection(onPickImage: _pickImage),
             ],

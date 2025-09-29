@@ -37,6 +37,10 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    dependencies {
+        implementation("androidx.exifinterface:exifinterface:1.3.6")
+    }
 }
 
 flutter {
