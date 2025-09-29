@@ -161,22 +161,31 @@ class _RandomAvatarState extends State<RandomAvatar> {
   /// 绘制几何风格头像
   void _drawGeometricAvatar(Canvas canvas, Size size, Random random) {
     final Paint paint = Paint()
-      ..color = _foregroundColor
-      ..style = PaintingStyle.fill;
+      ..color = _foregroundColor.withOpacity(0.7)
+      ..style = PaintingStyle.fill
+      ..blendMode = BlendMode.srcOver;
 
-    final int elements = _complexity * 3;
+    final int elements = 5 + random.nextInt(8);
+    final List<Offset> existingPositions = [];
     final double centerX = size.width / 2;
     final double centerY = size.height / 2;
 
     // 确保对称性
     for (int i = 0; i < elements; i++) {
       final double radius = random.nextDouble() * (size.width / 4) + 10;
-      final double angle = random.nextDouble() * pi;
-      final double distance = random.nextDouble() * (size.width / 3);
 
       // 左侧元素
-      final double x1 = centerX - cos(angle) * distance;
-      final double y1 = centerY - sin(angle) * distance;
+      Offset newPosition;
+      final double angle = random.nextDouble() * pi;
+      final double distance = random.nextDouble() * (size.width / 4);
+      newPosition = Offset(
+        centerX - cos(angle) * distance,
+        centerY - sin(angle) * distance,
+      );
+
+      existingPositions.add(newPosition);
+      final double x1 = newPosition.dx;
+      final double y1 = newPosition.dy;
 
       // 右侧对称元素
       final double x2 = centerX + cos(angle) * distance;
@@ -274,13 +283,18 @@ class _RandomAvatarState extends State<RandomAvatar> {
       ..color = _foregroundColor.withOpacity(0.8)
       ..style = PaintingStyle.fill;
 
-    final int elements = _complexity * 5;
+    final int elements = _complexity * 15 + 20;
+    final double minSize = size.width / 15;
+    final double maxSize = size.width / 8;
 
     // 绘制抽象形状
     for (int i = 0; i < elements; i++) {
       final double x = random.nextDouble() * size.width;
       final double y = random.nextDouble() * size.height;
-      final double radius = random.nextDouble() * 50 + 10;
+      final double radius = random.nextDouble() * (maxSize - minSize) + minSize;
+      final double opacity = random.nextDouble() * 0.5 + 0.3;
+      paint.color = _foregroundColor.withOpacity(opacity);
+      10;
 
       // 随机不透明度
       paint.color = _foregroundColor.withOpacity(
