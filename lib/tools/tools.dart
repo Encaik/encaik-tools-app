@@ -1,3 +1,4 @@
+import 'circular_photo_layout/circular_photo_layout.dart';
 import 'package:flutter/material.dart';
 import 'image_corp/image_corp.dart';
 
@@ -31,7 +32,14 @@ class ToolConfig {
       color: Colors.blue,
       pageBuilder: () => const ImageCorp(),
     ),
-    // 可以在这里添加更多工具
+    ToolItem(
+      id: 'circular_photo_layout',
+      name: '照片A4排版',
+      description: '将圆形照片排列在A4纸上',
+      icon: Icons.grid_on,
+      color: Colors.green,
+      pageBuilder: () => const CircularPhotoLayout(),
+    ),
   ];
 }
 
